@@ -1,0 +1,43 @@
+name: Compilar launcher Windows
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/compilar-windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 6.0.x
+      - name: Compilar launcher y actualizador
+        shell: pwsh
+        run: |
+          dotnet publish WoWLauncher/WoWLauncher.csproj -c Release -r win-x64 --self-contained false -p:IsPublishable=true -p:PublishSingleFile=true -o salida/launcher
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish Updater/Updater.csproj -c Release -r win-x64 --self-contained false -p:IsPublishable=true -p:PublishSingleFile=true -o salida/updater
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force paquete | Out-Null
+          Copy-Item salida/launcher/WoWLauncher.exe paquete/
+          Copy-Item salida/updater/Updater.exe paquete/
+          Copy-Item LICENSE,README.md paquete/
+          @'
+          Launcher sin configurar para servidor propio.
+          Requiere Windows 10 o superior x64 y .NET 6 Desktop Runtime x64.
+          Coloca los dos ejecutables junto a Wow.exe en la carpeta del cliente.
+          El codigo original contiene direcciones example.com que deben reemplazarse.
+          El cliente del juego no esta incluido. Lee README.md y LICENSE.
+          '@ | Set-Content -Encoding UTF8 paquete/LEEME.txt
+          & 'C:\Program Files\7-Zip\7z.exe' a -t7z -mx=9 launcher-windows-x64.7z ./paquete/*
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Publicar archivo
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "compilacion-${{ github.run_number }}" launcher-windows-x64.7z --title "Launcher Windows x64 - compilacion ${{ github.run_number }}" --notes "Compilacion sin configurar. Requiere .NET 6 Desktop Runtime x64. No incluye el cliente de WoW. Consulta README.md y LICENSE."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
